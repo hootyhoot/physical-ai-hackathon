@@ -18,6 +18,7 @@ Speech (STT, LLM, TTS) runs on the Agora Studio agent "CareMate".
 ## Layout
 
 - `server/` — FastAPI brain. Setup and run: `server/README.md`. Secrets go in `server/.env` (copy `.env.example`).
+- `fe/` — React device dashboard. Build and development instructions are in `server/README.md`.
 - `firmware/` — ESP-IDF app. Wi-Fi and Agora credentials go in `firmware/sdkconfig.local` (git-ignored).
 - `rebuild.sh` — incremental firmware build; `./rebuild.sh flash` also flashes and follows logs.
 - `docs/IMPLEMENTATION.md` — the implementation spec.

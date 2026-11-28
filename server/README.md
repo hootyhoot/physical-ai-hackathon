@@ -27,3 +27,19 @@ Edit `config.yaml` (e.g. `check_interval_s: 20`, `ok_wait_s: 10`, `med_slots` = 
 
 ## 6. Note
 The first photo in an alert is the RTSP camera, the second is the device camera. Either may be missing.
+
+## CareBuddy dashboard
+
+Build the React and shadcn/ui dashboard from the repository root, then start the server using the command above.
+
+```sh
+cd fe
+npm ci
+npm run build
+```
+
+Open `http://localhost:8000/`. The previous `/demo` link also opens the dashboard.
+Scenario testing and diagnostics are under **Operator tools**.
+
+For frontend development, keep FastAPI running on port 8000 and run `npm run dev` from `fe/`.
+Open the URL printed by Vite. Vite serves the frontend and proxies the demo API to FastAPI.
