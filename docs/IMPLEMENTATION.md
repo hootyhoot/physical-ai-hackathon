@@ -34,12 +34,10 @@ is not covered: do NOT guess, do NOT add features. Stop and write the question i
 | Hardware roles | **Everything is on the Mosaico**: mic + speaker (ES8311), camera (OV3640), IMU, battery gauge, vibration motor. The laptop/server only runs logic, Telegram, QR decode, RTSP snapshot. No browser audio page. |
 | Device voice stack | Fork of Espressif `esp-webrtc-solution/solutions/agora_demo` (duplex **WHIP** to Agora, Opus 16 kHz mono; **no proprietary Agora SDK**). Cloned as sibling dir `../esp-webrtc-solution` at commit `dc3ab928137916d7b214a9a8ffe52e0e81794471`. Files copied from it are listed per-file in §5. We delete the Bot Station pairing and replace it with our own `POST /session/start`. |
 | Audio hardware glue | Espressif board-manager is NOT used. `media_sys.c` takes codec handles from the Mosaico BSP: `bsp_audio_codec_microphone_init()` / `bsp_audio_codec_speaker_init()`. Capture = `esp_capture_new_audio_dev_src` (**no local AEC**, mono ES8311 has no echo reference). Echo/feedback tuning is a hardware-day item for the user. |
-| Agora agent | Started by OUR server via REST `join` for every device session. Uses the Studio agent through `pipeline_id` (env `AGORA_PIPELINE_ID`, from the Studio "Embed" snippet of the agent named **CareMate**) so ASR + TTS come from the pipeline. We override `llm` to point at our server so replies use live state. If `AGORA_PIPELINE_ID` is empty the join body falls back to explicit `asr: ares` + `tts: microsoft` (Azure keys). Studio's own system prompt / greeting / failure message are not used. |
-| Agora REST | Base `https://api.agora.io/api/conversational-ai-agent/v2/projects/{APP_ID}`; Basic auth (`AGORA_CUSTOMER_KEY`, `AGORA_CUSTOMER_SECRET`); `POST /join`; `POST /agents/{agent_id}/speak`; `POST /agents/{agent_id}/leave`. String UIDs: `properties.enable_string_uid = true`. |
+| Agora agent | Studio agent **CareMate** (pipeline `d7f84d9ace994bc3b76f29a97a65aae1`) does STT + LLM + TTS end to end — configured on the Agora site, **no Anthropic/Azure keys, no custom LLM, no public tunnel**. Our server only: (a) `join`s it per device session with `pipeline_id`, overriding just `llm.system_messages`; (b) calls `speak` for proactive lines; (c) calls `update` to push live state (meds taken, alarm, last question asked) into the system prompt; (d) polls `history` to read what the user said (regex/keywords, no LLM). The Studio's own system prompt/greeting/failure message are replaced by ours at join. |
+| Agora REST | Base `https://api.agora.io/api/conversational-ai-agent/v2/projects/{APP_ID}` where **APP_ID = `03135698d2ee4e07851426920990b77c`**; Basic auth = (`AGORA_CUSTOMER_KEY`, `AGORA_CUSTOMER_SECRET`) — Console → RESTful API credentials (token-auth with an RTC token was tried and returns `401 Invalid channel-name or uid`; do not use it). Endpoints: `POST /join`, `POST /agents/{id}/speak`, `POST /agents/{id}/update`, `GET /agents/{id}/history`, `POST /agents/{id}/leave`. String UIDs: `properties.enable_string_uid = true`. |
 | UIDs / channel | Device WHIP string uid `mosaico-1`; agent string uid `caremate-agent`; channel generated per session by the server: `carebuddy-<8 hex>`. |
-| Session flow | Device (firmware) → `POST {SERVER}/session/start` → server `leave()`s any old agent, creates a new channel, joins the agent, returns `{app_id, channel, uid, agent_uid, conversation_id}` → device builds its own WHIP JWT with the App Certificate (code copied from demo) and joins. Device restarts the session itself whenever WebRTC drops. |
-| Public URL | Agora cloud must reach our server for the LLM callback. User runs `cloudflared tunnel --url http://localhost:8000` and puts the printed `https://….trycloudflare.com` in `.env` as `PUBLIC_URL`. |
-| LLM | Anthropic API, model `claude-haiku-4-5-20251001`, non-streaming call, result sent to Agora as one SSE chunk. |
+| Session flow | Device (firmware) → `POST {SERVER}/session/start` → server `leave()`s any old agent, creates a new channel, joins the CareMate pipeline agent, returns `{app_id, channel, uid, agent_uid, conversation_id}` → device builds its own WHIP JWT with the App Certificate (code copied from demo) and joins. Device restarts the session itself whenever WebRTC drops. |
 | Movement | = BMI270 says the device moved. `moving` per 5 s window: mean abs change of accel magnitude between 100 ms samples > 0.015 g. |
 | Charging | `charging = battery current_ma > 5` (BQ27220: positive = charging). Firmware logs current each minute so the user can flip it if reversed. |
 | Server threading | One daemon thread runs the 1-second scheduler. FastAPI routes are plain `def`. All I/O is blocking `httpx`. |
@@ -47,6 +45,7 @@ is not covered: do NOT guess, do NOT add features. Stop and write the question i
 | Firmware layout | One `main` component, flat `.c` files, no UI, no display. Device Wi-Fi via the demo's `common` component (`network_init`). Wi-Fi credentials + App ID + App Cert + server URL via `menuconfig`. |
 | Alerts | One helper `flows.alert()`. Photos = RTSP frame (if `RTSP_URL` set and ffmpeg works) then device camera frame (if device reachable). |
 | First-alert wording | `No movement for {mins} minutes detected, please check in by calling your parent.` (+ last check-in + battery lines). `mins` = real minutes since last device movement. |
+| Understanding the user | No tool-calling. Server reads `history` (user ASR text) while waiting for an answer: any user speech = "I'm okay"; wake-up time parsed with `flows.parse_time`; check-up text = what the user said (+ `flows.has_pain` keyword flag). |
 | Agents | 3 agents: **S** (all of `server/`), **V** (firmware voice/WebRTC), **H** (firmware sensors/camera HTTP). |
 
 ## 2. LEAD STEP 0 (done by the lead BEFORE the agents start; agents never edit these files)
@@ -77,7 +76,6 @@ firmware/managed_components/
 fastapi==0.115.*
 uvicorn==0.32.*
 httpx==0.27.*
-anthropic>=0.40
 agora-token-builder==1.0.0
 opencv-python-headless>=4.9
 numpy
@@ -87,16 +85,11 @@ pyyaml
 
 ### `server/.env.example`
 ```
-AGORA_APP_ID=
+AGORA_APP_ID=03135698d2ee4e07851426920990b77c
 AGORA_APP_CERT=
 AGORA_CUSTOMER_KEY=
 AGORA_CUSTOMER_SECRET=
-AGORA_PIPELINE_ID=
-AZURE_TTS_KEY=
-AZURE_TTS_REGION=
-LLM_API_KEY=
-LLM_CALLBACK_SECRET=change-me
-PUBLIC_URL=
+AGORA_PIPELINE_ID=d7f84d9ace994bc3b76f29a97a65aae1
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 RTSP_URL=
@@ -129,9 +122,10 @@ carry_alert_s: 300
 device_uid: "mosaico-1"
 agent_uid: "caremate-agent"
 agent_idle_timeout_s: 1800
-asr_language: "en-US"
-tts_voice: "en-US-JennyNeural"
-llm_model: "claude-haiku-4-5-20251001"
+history_poll_s: 2
+checkup_settle_s: 15
+alarm_max_asks: 3
+alarm_wait_timeout_s: 600
 ```
 
 ### `server/config.py`
@@ -149,8 +143,7 @@ with open(os.path.join(_here, "config.yaml")) as _f:
 
 _keys = [
     "AGORA_APP_ID", "AGORA_APP_CERT", "AGORA_CUSTOMER_KEY", "AGORA_CUSTOMER_SECRET", "AGORA_PIPELINE_ID",
-    "AZURE_TTS_KEY", "AZURE_TTS_REGION", "LLM_API_KEY", "LLM_CALLBACK_SECRET",
-    "PUBLIC_URL", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "RTSP_URL", "DEVICE_URL",
+    "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "RTSP_URL", "DEVICE_URL",
 ]
 E = SimpleNamespace(**{k: os.environ.get(k, "") for k in _keys})
 ```
@@ -198,6 +191,17 @@ class State:
     morning_alerted: bool = False
     agent_id: str = ""
     channel: str = ""
+    history_base: int = 0
+    last_history_poll_ts: float = 0.0
+    alarm_waiting: bool = False
+    alarm_asks: int = 0
+    alarm_ask_ts: float = 0.0
+    alarm_history_base: int = 0
+    alarm_poll_ts: float = 0.0
+    checkup_history_base: int = 0
+    checkup_n: int = 0
+    checkup_last_ts: float = 0.0
+    checkup_poll_ts: float = 0.0
 
     def save(self):
         tmp = _PATH + ".tmp"
@@ -224,6 +228,7 @@ def _load():
     s.meds_last_scan_ts = 0.0
     s.agent_id = ""
     s.channel = ""
+    s.alarm_waiting = False
     return s
 
 
@@ -232,18 +237,26 @@ S = _load()
 
 ### `server/flows/__init__.py`
 ```python
-import datetime
+import re
 import time
 
+import agora
 import snapshot
 import telegram
 from config import C
 from state import S
 
+_WORDS = {"one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7",
+          "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12"}
+_MINUTES = {"thirty": "30", "fifteen": "15", "forty five": "45", "forty-five": "45"}
+_PAIN = ["pain", "ache", "aching", "hurt", "sore", "dizzy", "sick", "unwell", "nausea", "chest",
+         "breath", "fell", "fall", "headache", "terrible", "not good", "not well", "bad"]
+
 
 def set_pending(question):
     S.pending_question = question
     S.pending_since = time.time() if question else 0.0
+    agora.update_prompt()
 
 
 def alert(text, photos=True, cooldown=False):
@@ -256,36 +269,31 @@ def alert(text, photos=True, cooldown=False):
     return True
 
 
-def on_tool(name, args):
-    now = time.time()
-    if name == "confirm_ok":
-        S.last_ok_ts = now
-        set_pending("")
-        return "Recorded that the user is okay."
-    if name == "set_alarm":
-        t = str(args.get("time_hhmm", "")).strip()
-        try:
-            parsed = datetime.datetime.strptime(t, "%H:%M")
-        except ValueError:
-            return "Invalid time. Ask the user again for a time like 06:30."
-        S.alarm_time = parsed.strftime("%H:%M")
-        S.alarm_fired_date = ""
-        set_pending("")
-        return "Alarm set for " + S.alarm_time + "."
-    if name == "record_checkup":
-        summary = str(args.get("summary", "")).strip() or "No details given."
-        pain = bool(args.get("has_pain", False))
-        prefix = "⚠️" if pain else "\U0001f305"
-        alert(prefix + " Morning check-up: " + summary, photos=False)
-        if S.morning == "checkup":
-            S.morning = "carry"
-            S.morning_since = now
-            S.morning_last_nag_ts = now
-        set_pending("")
-        return "Check-up recorded. Say a short kind goodbye and remind the user to bring the device with them."
-    return "Unknown tool."
-```
+def parse_time(text):
+    t = text.lower()
+    for w, d in _WORDS.items():
+        t = re.sub(r"\b" + w + r"\b", d, t)
+    for w, d in _MINUTES.items():
+        t = re.sub(r"\b(\d{1,2})\s+" + w + r"\b", lambda m, d=d: m.group(1) + ":" + d, t)
+    m = re.search(r"\b(\d{1,2})(?::(\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?", t)
+    if not m:
+        return None
+    h = int(m.group(1))
+    mi = int(m.group(2) or 0)
+    ap = (m.group(3) or "").replace(".", "").replace(" ", "")
+    if ap == "pm" and h < 12:
+        h += 12
+    if ap == "am" and h == 12:
+        h = 0
+    if h > 23 or mi > 59:
+        return None
+    return "%02d:%02d" % (h, mi)
 
+
+def has_pain(text):
+    t = text.lower()
+    return any(w in t for w in _PAIN)
+```
 
 ### `firmware/main/sensors.h`
 ```c
@@ -301,10 +309,10 @@ void battery_start(void);
 esp_err_t camera_http_start(void);
 ```
 
-## 3. AGENT S — "server" (part 1: integrations, LLM callback, API)
+## 3. AGENT S — "server" (part 1: integrations and API)
 
-**Agent S owns all of `server/` except the lead's step-0 files.** Part 1 files: `server/agora.py`, `server/llm.py`,
-`server/telegram.py`, `server/snapshot.py`, `server/device.py`, `server/qr.py`, `server/main.py`.
+**Agent S owns all of `server/` except the lead's step-0 files.** Part 1 files: `server/agora.py`,
+`server/telegram.py`, `server/snapshot.py`, `server/device.py`, `server/qr.py`, `server/main.py`, `server/smoke_agora.py`.
 Part 2 (§4) files: `server/flows/{scheduler,watchdog,meds,morning,charge}.py`, `server/README.md`.
 **Needs:** Lead step 0 already pushed (`git pull --rebase origin main` first). Do NOT edit `server/flows/__init__.py`,
 `state.py`, `config.py`, `config.yaml`, `.env.example`, `requirements.txt`.
@@ -447,6 +455,24 @@ def _agent_token(channel):
         E.AGORA_APP_ID, E.AGORA_APP_CERT, channel, C.agent_uid, 1, expire)
 
 
+def system_prompt():
+    meds = "; ".join(
+        s + ": " + ("taken at " + S.meds_taken[s] if s in S.meds_taken else "NOT taken yet")
+        for s in C.med_slots)
+    pending = ""
+    if S.pending_question:
+        pending = "What you most recently said to the user without being asked: " + S.pending_question + " "
+    return (
+        "You are CareBuddy, a warm, patient voice companion for an elderly person. "
+        "Speak in one or two short, simple sentences. Never give medical advice or diagnoses; "
+        "if the user feels very unwell, say you will let their family know. "
+        "Medication status today: " + meds + ". "
+        "Wake-up alarm: " + (S.alarm_time or "not set") + ". "
+        + pending +
+        "If asked whether they took their medication, answer from the medication status above."
+    )
+
+
 def leave():
     if not S.agent_id:
         return
@@ -461,32 +487,19 @@ def leave():
 def start():
     leave()
     channel = "carebuddy-" + uuid.uuid4().hex[:8]
-    props = {
-        "channel": channel,
-        "token": _agent_token(channel),
-        "agent_rtc_uid": C.agent_uid,
-        "remote_rtc_uids": [C.device_uid],
-        "enable_string_uid": True,
-        "idle_timeout": C.agent_idle_timeout_s,
-        "llm": {
-            "url": E.PUBLIC_URL.rstrip("/") + "/v1/chat/completions",
-            "api_key": E.LLM_CALLBACK_SECRET,
-            "style": "openai",
-            "system_messages": [{"role": "system", "content": "You are CareBuddy."}],
-            "input_modalities": ["text"],
-            "params": {"model": C.llm_model},
+    body = {
+        "name": "carebuddy-" + uuid.uuid4().hex[:8],
+        "pipeline_id": E.AGORA_PIPELINE_ID,
+        "properties": {
+            "channel": channel,
+            "token": _agent_token(channel),
+            "agent_rtc_uid": C.agent_uid,
+            "remote_rtc_uids": [C.device_uid],
+            "enable_string_uid": True,
+            "idle_timeout": C.agent_idle_timeout_s,
+            "llm": {"system_messages": [{"role": "system", "content": system_prompt()}]},
         },
     }
-    body = {"name": "carebuddy-" + uuid.uuid4().hex[:8], "properties": props}
-    if E.AGORA_PIPELINE_ID:
-        body["pipeline_id"] = E.AGORA_PIPELINE_ID
-    else:
-        props["asr"] = {"vendor": "ares", "language": C.asr_language}
-        props["tts"] = {
-            "vendor": "microsoft",
-            "params": {"key": E.AZURE_TTS_KEY, "region": E.AZURE_TTS_REGION,
-                       "voice_name": C.tts_voice},
-        }
     r = httpx.post(_BASE + "/join", json=body, auth=_AUTH, timeout=20)
     if r.status_code != 200:
         print("agora join failed:", r.status_code, r.text)
@@ -507,120 +520,57 @@ def speak(text):
             print("agora speak failed:", r.status_code, r.text)
     except Exception as e:
         print("agora speak error:", e)
+
+
+def update_prompt():
+    if not S.agent_id:
+        return
+    body = {"properties": {"llm": {"system_messages": [{"role": "system", "content": system_prompt()}]}}}
+    try:
+        r = httpx.post(_BASE + "/agents/" + S.agent_id + "/update", json=body, auth=_AUTH, timeout=15)
+        if r.status_code != 200:
+            print("agora update failed:", r.status_code, r.text)
+    except Exception as e:
+        print("agora update error:", e)
+
+
+def history():
+    if not S.agent_id:
+        return []
+    try:
+        r = httpx.get(_BASE + "/agents/" + S.agent_id + "/history", auth=_AUTH, timeout=15)
+        if r.status_code == 200:
+            return r.json().get("contents") or []
+        print("agora history failed:", r.status_code, r.text)
+    except Exception as e:
+        print("agora history error:", e)
+    return []
+
+
+def history_len():
+    return len(history())
+
+
+def user_texts_since(n):
+    return [m.get("content", "") for m in history()[n:] if m.get("role") == "user" and m.get("content")]
 ```
 
-### `server/llm.py`
+### `server/smoke_agora.py`
 ```python
-import datetime
-import json
 import time
-import uuid
 
-import anthropic
-
-import flows
-from config import C, E
+import agora
 from state import S
 
-_client = anthropic.Anthropic(api_key=E.LLM_API_KEY)
-
-TOOLS = [
-    {"name": "confirm_ok",
-     "description": "Call when the user says they are okay or fine after being asked 'Are you okay?'.",
-     "input_schema": {"type": "object", "properties": {}, "required": []}},
-    {"name": "set_alarm",
-     "description": "Set the daily wake-up alarm. time_hhmm is 24-hour time like 06:30.",
-     "input_schema": {"type": "object",
-                      "properties": {"time_hhmm": {"type": "string"}},
-                      "required": ["time_hhmm"]}},
-    {"name": "record_checkup",
-     "description": "Call once after the user answered the morning check-up question. summary is one short sentence about the user in third person. has_pain is true if they mention any pain, ache or feeling unwell.",
-     "input_schema": {"type": "object",
-                      "properties": {"summary": {"type": "string"}, "has_pain": {"type": "boolean"}},
-                      "required": ["summary", "has_pain"]}},
-]
-
-
-def _system_prompt():
-    now = datetime.datetime.now()
-    meds = "; ".join(
-        s + ": " + ("taken at " + S.meds_taken[s] if s in S.meds_taken else "NOT taken yet")
-        for s in C.med_slots)
-    pending = ""
-    if S.pending_question:
-        pending = "What you most recently said to the user without being asked: " + S.pending_question + " "
-    return (
-        "You are CareBuddy, a warm, patient voice companion for an elderly person. "
-        "Speak in one or two short, simple sentences. Never give medical advice or diagnoses; "
-        "if the user feels very unwell, say you will let their family know. "
-        "Current time: " + now.strftime("%A %H:%M") + ". "
-        "Medication status today: " + meds + ". "
-        "Wake-up alarm: " + (S.alarm_time or "not set") + ". "
-        + pending +
-        "Rules: If the user says they are okay after you asked 'Are you okay?', call confirm_ok. "
-        "If the user gives a wake-up time, call set_alarm with 24-hour HH:MM. "
-        "After the user answers the morning check-up question, call record_checkup once, then say a short "
-        "kind goodbye and remind them to bring you along. "
-        "If asked whether they took their medication, answer from the medication status above."
-    )
-
-
-def _convert(messages):
-    out = []
-    for m in messages:
-        if m.get("role") not in ("user", "assistant"):
-            continue
-        c = m.get("content")
-        if isinstance(c, list):
-            c = " ".join(p.get("text", "") for p in c if isinstance(p, dict))
-        if not isinstance(c, str) or not c.strip():
-            continue
-        out.append({"role": m["role"], "content": c})
-    while out and out[0]["role"] != "user":
-        out.pop(0)
-    if not out or out[-1]["role"] != "user":
-        out.append({"role": "user", "content": "Hello"})
-    return out
-
-
-def complete(body):
-    msgs = _convert(body.get("messages", []))
-    r = None
-    for _ in range(3):
-        r = _client.messages.create(model=C.llm_model, max_tokens=300,
-                                    system=_system_prompt(), tools=TOOLS, messages=msgs)
-        if r.stop_reason != "tool_use":
-            break
-        assistant = []
-        results = []
-        for b in r.content:
-            if b.type == "text":
-                assistant.append({"type": "text", "text": b.text})
-            elif b.type == "tool_use":
-                assistant.append({"type": "tool_use", "id": b.id, "name": b.name, "input": b.input})
-                results.append({"type": "tool_result", "tool_use_id": b.id,
-                                "content": flows.on_tool(b.name, b.input)})
-        msgs.append({"role": "assistant", "content": assistant})
-        msgs.append({"role": "user", "content": results})
-    text = "".join(b.text for b in r.content if b.type == "text").strip()
-    return text or "Okay."
-
-
-def sse(text):
-    base = {"id": "chatcmpl-" + uuid.uuid4().hex, "object": "chat.completion.chunk",
-            "created": int(time.time()), "model": C.llm_model}
-    yield "data: " + json.dumps({**base, "choices": [
-        {"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": None}]}) + "\n\n"
-    yield "data: " + json.dumps({**base, "choices": [
-        {"index": 0, "delta": {}, "finish_reason": "stop"}]}) + "\n\n"
-    yield "data: [DONE]\n\n"
-
-
-def full(text):
-    return {"id": "chatcmpl-" + uuid.uuid4().hex, "object": "chat.completion",
-            "created": int(time.time()), "model": C.llm_model,
-            "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                         "finish_reason": "stop"}]}
+agora.start()
+print("agent_id:", S.agent_id, "channel:", S.channel)
+time.sleep(3)
+agora.speak("Hello, this is a CareBuddy connection test.")
+time.sleep(5)
+agora.update_prompt()
+print("history:", agora.history())
+agora.leave()
+print("left")
 ```
 
 ### `server/main.py`
@@ -628,11 +578,9 @@ def full(text):
 import time
 from dataclasses import asdict
 
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi import FastAPI
 
 import agora
-import llm
 from config import C, E
 from flows import alert, scheduler
 from state import S
@@ -673,16 +621,6 @@ def session_stop():
     return {"ok": True}
 
 
-@app.post("/v1/chat/completions")
-def chat(body: dict, authorization: str = Header(default="")):
-    if authorization != "Bearer " + E.LLM_CALLBACK_SECRET:
-        raise HTTPException(status_code=401)
-    text = llm.complete(body)
-    if body.get("stream"):
-        return StreamingResponse(llm.sse(text), media_type="text/event-stream")
-    return JSONResponse(llm.full(text))
-
-
 @app.get("/state")
 def state():
     return asdict(S)
@@ -700,9 +638,9 @@ def debug_alert(text: str, photos: bool = True):
     return {"ok": True}
 ```
 
-**Checkpoint S1 — PUSH** after `device.py qr.py snapshot.py telegram.py agora.py`: `Add server integrations (agora, telegram, snapshot, device, qr)`.
-**Checkpoint S2 — PUSH** after `llm.py main.py`: `Add LLM callback and device session API routes`.
-Verification you MAY do (no tests): `cd server && python3 -c "import ast,sys;[ast.parse(open(f).read()) for f in sys.argv[1:]]" agora.py llm.py telegram.py snapshot.py device.py qr.py main.py` must print nothing. Do not run the server.
+**Checkpoint S1 — PUSH** after `device.py qr.py snapshot.py telegram.py agora.py smoke_agora.py`: `Add server integrations (agora, telegram, snapshot, device, qr)`.
+**Checkpoint S2 — PUSH** after `main.py`: `Add device session API routes`.
+Verification you MAY do (no tests): `cd server && python3 -c "import ast,sys;[ast.parse(open(f).read()) for f in sys.argv[1:]]" agora.py telegram.py snapshot.py device.py qr.py main.py smoke_agora.py` must print nothing. Do not run the server.
 
 ## 4. AGENT S — "server" (part 2: flows)
 
@@ -718,6 +656,7 @@ import threading
 import time
 import traceback
 
+import agora
 from config import C
 from flows import charge, meds, morning, watchdog
 from state import S
@@ -730,6 +669,7 @@ def _daily_reset(dt):
         S.meds_taken = {}
         S.meds_started = []
         S.meds_pending = ""
+        agora.update_prompt()
 
 
 def _loop():
@@ -775,6 +715,10 @@ def tick(now, dt):
         S.watch_last_check_ts = now
         return
     if S.watch_state == "asking":
+        if now - S.last_history_poll_ts >= C.history_poll_s:
+            S.last_history_poll_ts = now
+            if agora.user_texts_since(S.history_base):
+                S.last_ok_ts = now
         if S.last_ok_ts > S.watch_ask_ts or S.last_motion_ts > S.watch_ask_ts:
             S.watch_state = "idle"
             S.watch_last_check_ts = now
@@ -793,7 +737,9 @@ def tick(now, dt):
     if now - S.watch_last_check_ts >= C.check_interval_s:
         S.watch_last_check_ts = now
         if now - S.last_motion_ts >= C.check_interval_s:
-            set_pending("You just asked the user 'Are you okay?' because the device had not moved for several minutes.")
+            S.history_base = agora.history_len()
+            set_pending("You just asked the user 'Are you okay?' because the device had not moved for several minutes. "
+                        "Reply to their answer with one short reassuring sentence.")
             agora.speak("Are you okay?")
             S.watch_state = "asking"
             S.watch_ask_ts = time.time()
@@ -847,6 +793,7 @@ def tick(now, dt):
             S.meds_taken[slot] = dt.strftime("%H:%M")
             S.meds_pending = ""
             set_pending("")
+            agora.update_prompt()
             agora.speak("Thank you. I have noted that you took your medication.")
             alert("✅ Medication for " + slot + " taken at " + S.meds_taken[slot] + ".", photos=False)
             return
@@ -860,7 +807,7 @@ def tick(now, dt):
 import agora
 import device
 from config import C
-from flows import alert, set_pending
+from flows import alert, has_pain, parse_time, set_pending
 from state import S
 
 
@@ -868,8 +815,11 @@ def _ringing(now):
     if S.last_motion_ts > S.morning_since:
         S.morning = "checkup"
         S.morning_since = now
+        S.checkup_history_base = agora.history_len()
+        S.checkup_n = 0
+        S.checkup_last_ts = now
         set_pending("You just asked the user how they feel this morning and whether they have any pains. "
-                    "When they answer, call record_checkup.")
+                    "Listen kindly and reply with one short sentence.")
         agora.speak("Good morning! How are you feeling today? Do you have any aches or pains?")
         return
     if now - S.morning_last_ring_ts >= C.alarm_ring_interval_s:
@@ -885,13 +835,56 @@ def _ringing(now):
         S.morning = "idle"
 
 
+def _alarm_answer(now):
+    if now - S.alarm_ask_ts >= C.alarm_wait_timeout_s:
+        S.alarm_waiting = False
+        set_pending("")
+        return
+    if now - S.alarm_poll_ts < C.history_poll_s:
+        return
+    S.alarm_poll_ts = now
+    texts = agora.user_texts_since(S.alarm_history_base)
+    if not texts:
+        return
+    t = parse_time(" ".join(texts))
+    if t:
+        S.alarm_time = t
+        S.alarm_fired_date = ""
+        S.alarm_waiting = False
+        set_pending("")
+        agora.speak("Okay, your alarm is set for " + t + ".")
+    elif S.alarm_asks < C.alarm_max_asks:
+        S.alarm_asks += 1
+        S.alarm_history_base = agora.history_len()
+        agora.speak("Sorry, I did not catch the time. Please say it like six thirty a m.")
+    else:
+        S.alarm_waiting = False
+        set_pending("")
+
+
+def _to_carry(now):
+    S.morning = "carry"
+    S.morning_since = now
+    S.morning_last_nag_ts = now
+    set_pending("")
+
+
 def _checkup(now):
+    if now - S.checkup_poll_ts >= C.history_poll_s:
+        S.checkup_poll_ts = now
+        texts = agora.user_texts_since(S.checkup_history_base)
+        if len(texts) > S.checkup_n:
+            S.checkup_n = len(texts)
+            S.checkup_last_ts = now
+        if texts and now - S.checkup_last_ts >= C.checkup_settle_s:
+            said = " ".join(texts)
+            prefix = "\u26a0\ufe0f" if has_pain(said) else "\U0001f305"
+            alert(prefix + " Morning check-up. They said: \"" + said + "\"", photos=False)
+            _to_carry(now)
+            return
     if now - S.morning_since >= C.checkup_timeout_s:
         alert("Morning check-up: no answer was received from your parent.", photos=False)
-        S.morning = "carry"
-        S.morning_since = now
-        S.morning_last_nag_ts = now
-        set_pending("")
+        _to_carry(now)
 
 
 def _carry(now):
@@ -917,9 +910,15 @@ def tick(now, dt):
             q = "Your alarm is set for " + S.alarm_time + ". Tell me a new time if you want to change it."
         else:
             q = "What time would you like to wake up tomorrow?"
+        S.alarm_waiting = True
+        S.alarm_asks = 1
+        S.alarm_ask_ts = now
+        S.alarm_history_base = agora.history_len()
         set_pending("You just asked the user what time they want to wake up tomorrow. "
-                    "When they answer, call set_alarm.")
+                    "Reply to their answer with just the word Okay.")
         agora.speak(q)
+    if S.alarm_waiting:
+        _alarm_answer(now)
     if S.alarm_time and hm == S.alarm_time and S.alarm_fired_date != today and S.morning == "idle":
         S.alarm_fired_date = today
         S.morning = "ringing"
@@ -957,11 +956,12 @@ def tick(now, dt):
 ```
 
 ### `server/README.md` (write these sections, nothing else, max 60 lines)
-1. Setup: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`; `brew install ffmpeg cloudflared`; `cp .env.example .env` and fill it.
-2. Run: terminal 1 `cd server && uvicorn main:app --host 0.0.0.0 --port 8000`; terminal 2 `cloudflared tunnel --url http://localhost:8000` → copy the https URL into `.env` `PUBLIC_URL`, restart the server. The device starts the voice session itself (`POST /session/start`) when it boots; its `SERVER_URL` must be the laptop's LAN address, e.g. `http://192.168.1.10:8000`.
-3. Fake-device demo curls (use `localhost:8000`): hello `{"type":"hello","ip":"<device ip>"}`; motion moving true/false; battery `{"type":"battery","pct":15,"charging":false}`; `POST /debug/speak?text=hello` (needs a live device session); `POST /debug/alert?text=test`; `GET /state`.
-4. Demo shortcuts: edit `config.yaml` (e.g. `check_interval_s: 20`, `ok_wait_s: 10`, `med_slots` = a time 1–2 minutes ahead; set the alarm by voice) then restart.
-5. Note: first photo in an alert is the RTSP camera, second is the device camera; either may be missing.
+1. Setup: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`; `brew install ffmpeg`; `cp .env.example .env` and fill it (App Cert, Customer Key/Secret, Telegram, RTSP, DEVICE_URL).
+2. Agora connection check (do this first): `cd server && python smoke_agora.py` — expect `agent_id: …`, then history output, then `left`. Any `agora … failed: <status> <body>` line is the answer to what is wrong.
+3. Run: `cd server && uvicorn main:app --host 0.0.0.0 --port 8000`. The device starts the voice session itself (`POST /session/start`) when it boots; its `SERVER_URL` must be the laptop's LAN address, e.g. `http://192.168.1.10:8000`.
+4. Fake-device demo curls (use `localhost:8000`): hello `{"type":"hello","ip":"<device ip>"}`; motion moving true/false; battery `{"type":"battery","pct":15,"charging":false}`; `POST /debug/speak?text=hello` (needs a live device session); `POST /debug/alert?text=test`; `GET /state`.
+5. Demo shortcuts: edit `config.yaml` (e.g. `check_interval_s: 20`, `ok_wait_s: 10`, `med_slots` = a time 1–2 minutes ahead) then restart.
+6. Note: first photo in an alert is the RTSP camera, second is the device camera; either may be missing.
 
 **Checkpoint S3 — PUSH** after `scheduler.py watchdog.py meds.py charge.py`: `Add scheduler, watchdog, medication and charge flows`.
 **Checkpoint S4 — PUSH** after `morning.py README.md`: `Add alarm, check-up and carry flows and server README`.
@@ -2016,16 +2016,17 @@ esp_err_t camera_http_start(void)
      Lead fixes compile errors in the smallest way and pushes `Fix firmware build errors`. If the environment is not
      present, say "firmware not built".
 4. **User-only Phase 3 (hardware, keys) — this live run is the acceptance gate; nothing here is verified until then:**
-   - `agora project use 3nCou_FJB`; `agora project feature enable convoai`; `agora project env write server/.env --with-secrets`
-     (App ID + Cert); add Customer Key/Secret (Console → RESTful API), `AGORA_PIPELINE_ID` (Studio agent CareMate → Embed),
-     `LLM_API_KEY`, `LLM_CALLBACK_SECRET`, Telegram token/chat id, `RTSP_URL`, `DEVICE_URL`; `brew install ffmpeg cloudflared`.
-   - Run server + `cloudflared tunnel`; set `PUBLIC_URL`; restart.
-   - `idf.py menuconfig` (CareBuddy menu), build, flash via `python mosaico.py` (see `firmware/README.md`).
+   - `agora project use 3nCou_FJB`; `agora project env write server/.env --with-secrets` (App ID + Cert); then add in `server/.env`:
+     Customer Key/Secret (Console → RESTful API), Telegram token/chat id, `RTSP_URL`, `DEVICE_URL`; `brew install ffmpeg`.
+   - **First:** `cd server && python smoke_agora.py` (Agora join/speak/update/history/leave). Fix nothing until you read its output.
+   - Run the server; `idf.py menuconfig` (CareBuddy menu), build, flash via `python mosaico.py` (see `firmware/README.md`).
    - Watch UART for: `Starting channel=… uid=mosaico-1`, `WebRTC connected`, then speak to the device.
-   Known unverified items, check in this order: (1) Agora accepts `pipeline_id` + our `llm` override + `enable_string_uid`;
+   Known unverified items, check in this order: (1) Agora accepts `pipeline_id` + `llm.system_messages` override +
+   `enable_string_uid` at join, and `/update` + `/history` work for a pipeline agent (smoke script shows this);
    (2) `buildTokenWithAccount` token accepted for the agent; (3) mono ES8311 mic opens at 16 kHz mono in `esp_capture`
    (if not, report the UART error); (4) echo/feedback without AEC (lower `SPEAKER_VOLUME` in `media_sys.c`); (5) BQ27220
-   `current_ma` sign; (6) motion threshold `MOVING_JERK_G`; (7) esp-webrtc-solution compiles on the SDK-pinned IDF.
+   `current_ma` sign; (6) motion threshold `MOVING_JERK_G`; (7) esp-webrtc-solution compiles on the SDK-pinned IDF;
+   (8) history `contents` ordering/format matches `user_texts_since` (list of `{role, content}` in order).
 
 ## 8. Spawn prompts (copy verbatim)
 
