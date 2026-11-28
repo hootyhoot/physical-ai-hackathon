@@ -11,7 +11,9 @@ idf_component_register(
         "motion.c"
         "battery.c"
         "camera_http.c"
+        "display_image.c"
     INCLUDE_DIRS "."
+    EMBED_FILES "screen_image.rgb565"
     REQUIRES
         av_render
         common
@@ -32,6 +34,7 @@ idf_component_register(
         nvs_flash
         espressif__cjson
         webrtc_utils
+        lvgl__lvgl
         esp_iris
         esp_mosaico_app_recovery
 )
