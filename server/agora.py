@@ -59,7 +59,9 @@ def start():
             "remote_rtc_uids": [C.device_uid],
             "enable_string_uid": True,
             "idle_timeout": C.agent_idle_timeout_s,
-            "llm": {"system_messages": [{"role": "system", "content": system_prompt()}]},
+            "llm": {"system_messages": [{"role": "system", "content": system_prompt()}],
+                    "greeting_message": "Hello, I am CareBuddy. I am here with you. How are you today?",
+                    "failure_message": "Sorry, I did not catch that. Could you say it again?"},
         },
     }
     r = httpx.post(_BASE + "/join", json=body, auth=_AUTH, timeout=20)

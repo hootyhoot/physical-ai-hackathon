@@ -1,14 +1,16 @@
 import time
 from dataclasses import asdict
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 import agora
 from config import C, E
+from demo import router as demo_router
 from flows import alert, scheduler
 from state import S
 
 app = FastAPI()
+app.include_router(demo_router)
 
 
 @app.on_event("startup")
@@ -17,8 +19,9 @@ def _startup():
 
 
 @app.post("/event")
-def event(body: dict):
+def event(body: dict, request: Request):
     t = body.get("type")
+    S.device_ip = S.device_ip or request.client.host
     if t == "hello":
         S.device_ip = str(body.get("ip", ""))
     elif t == "motion":
