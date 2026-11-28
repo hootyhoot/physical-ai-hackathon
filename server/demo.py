@@ -79,7 +79,8 @@ def _carry():
     now = time.time()
     S.morning = "carry"
     S.morning_since = now
-    S.morning_last_nag_ts = now
+    S.morning_last_nag_ts = 0.0
+    S.last_motion_ts = now - 3600
 
 
 def _motion():
