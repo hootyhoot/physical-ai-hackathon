@@ -1,0 +1,8 @@
+fastapi==0.115.*
+uvicorn==0.32.*
+httpx==0.27.*
+agora-token-builder==1.0.0
+opencv-python-headless>=4.9
+numpy
+python-dotenv
+pyyaml
