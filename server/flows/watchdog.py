@@ -18,6 +18,8 @@ def tick(now, dt):
             if agora.user_texts_since(S.history_base):
                 S.last_ok_ts = now
         if S.last_ok_ts > S.watch_ask_ts or S.last_motion_ts > S.watch_ask_ts:
+            if S.last_ok_ts > S.watch_ask_ts:
+                agora.speak("Thank you. I am glad you are okay.")
             S.watch_state = "idle"
             S.watch_last_check_ts = now
             set_pending("")
@@ -37,7 +39,7 @@ def tick(now, dt):
         if now - S.last_motion_ts >= C.check_interval_s:
             S.history_base = agora.history_len()
             set_pending("You just asked the user 'Are you okay?' because the device had not moved for several minutes. "
-                        "Reply to their answer with one short reassuring sentence.")
+                        "Reply to their answer with just the word Okay.")
             agora.speak("Are you okay?")
             S.watch_state = "asking"
             S.watch_ask_ts = time.time()

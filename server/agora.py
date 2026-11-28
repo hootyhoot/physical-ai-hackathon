@@ -1,3 +1,4 @@
+import re
 import time
 import uuid
 
@@ -126,5 +127,22 @@ def history_len():
     return len(history())
 
 
+def _words(t):
+    return set(re.findall(r"[a-z']+", t.lower()))
+
+
 def user_texts_since(n):
-    return [m.get("content", "") for m in history()[n:] if m.get("role") == "user" and m.get("content")]
+    hist = history()
+    out = []
+    recent = [_words(m.get("content", "")) for m in hist[:n] if m.get("role") == "assistant"][-4:]
+    for m in hist[n:]:
+        text = m.get("content", "")
+        if m.get("role") == "assistant":
+            recent.append(_words(text))
+            recent = recent[-4:]
+        elif m.get("role") == "user" and text:
+            w = _words(text)
+            if w and any(len(w & a) / len(w) >= 0.6 for a in recent):
+                continue
+            out.append(text)
+    return out
