@@ -34,5 +34,5 @@ void display_image_start(void)
     lv_image_set_src(img, &s_image);
     lv_obj_center(img);
     bsp_display_unlock();
-    bsp_display_brightness_set(80);
+    bsp_display_brightness_set(30);
 }
