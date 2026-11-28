@@ -149,6 +149,16 @@ def vol(v: int):
     return {"ok": True}
 
 
+@router.post("/demo/mic")
+def mic(db: int):
+    base = ("http://" + S.device_ip) if S.device_ip else E.DEVICE_URL.rstrip("/")
+    try:
+        httpx.post(base + "/mic?db=" + str(db), timeout=5)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "device unreachable: " + type(e).__name__}, status_code=200)
+    return {"ok": True}
+
+
 @router.post("/demo/alarm")
 def alarm(time_: str):
     S.alarm_time = time_
@@ -214,6 +224,7 @@ pre{margin:0;white-space:pre-wrap;font-size:13px}img{max-width:100%;border-radiu
 <h2>Medication QR</h2><div class=card style="text-align:center"><div id=qr style="display:inline-block;background:#fff;padding:16px;border-radius:8px"></div>
 <div style="color:var(--mu);font-size:13px;margin-top:8px">Show this to the device camera to confirm medication ("MED-CABINET")</div></div>
 <h2>Volume</h2><div class=row><input id=vo type=range min=0 max=100 value=100 style="flex:1" onchange="vol()"><button onclick="vol()">Set</button></div>
+<h2>Mic gain (dB)</h2><div class=row><input id=mi type=range min=0 max=36 value=12 style="flex:1" onchange="mic()"><button onclick="mic()">Set</button></div>
 <h2>Alarm</h2><div class=row><input id=al type=time><button onclick="alarm()">Set alarm</button></div>
 """ + groups + """<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
@@ -223,6 +234,7 @@ async function post(u){const r=await fetch(u,{method:'POST'});const j=await r.js
 function act(k){post('/demo/do/'+k)}
 function say(){post('/demo/say?text='+encodeURIComponent(document.getElementById('tx').value))}
 function vol(){post('/demo/vol?v='+document.getElementById('vo').value)}
+function mic(){post('/demo/mic?db='+document.getElementById('mi').value)}
 function alarm(){post('/demo/alarm?time_='+document.getElementById('al').value)}
 async function tick(){try{const s=await (await fetch('/demo/status')).json();document.getElementById('st').textContent=JSON.stringify(s,null,1)}catch(e){}
 document.getElementById('im').src='/demo/jpg?'+Date.now()}

@@ -66,6 +66,8 @@ def start():
             "enable_string_uid": True,
             "idle_timeout": C.agent_idle_timeout_s,
             "interruption": {"enable": False, "disabled_config": {"strategy": "ignore"}},
+            "turn_detection": {"config": {"speech_threshold": 0.85, "start_of_speech": {"mode": "vad", "vad_config": {
+                "interrupt_duration_ms": 500, "speaking_interrupt_duration_ms": 900, "prefix_padding_ms": 500}}}},
             "llm": {"system_messages": [{"role": "system", "content": system_prompt()}],
                     "greeting_message": "Hello, I am CareBuddy. I am here with you. How are you today?",
                     "greeting_configs": {"mode": "single_first"},

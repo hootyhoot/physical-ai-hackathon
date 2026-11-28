@@ -153,6 +153,18 @@ static esp_err_t handle_vol(httpd_req_t *req)
     return httpd_resp_sendstr(req, "ok");
 }
 
+static esp_err_t handle_mic(httpd_req_t *req)
+{
+    char query[32] = "";
+    char val[8] = "";
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) == ESP_OK &&
+        httpd_query_key_value(query, "db", val, sizeof(val)) == ESP_OK) {
+        int v = atoi(val);
+        media_sys_set_mic_gain((float)(v < 0 ? 0 : (v > 36 ? 36 : v)));
+    }
+    return httpd_resp_sendstr(req, "ok");
+}
+
 static esp_err_t handle_buzz(httpd_req_t *req)
 {
     char query[32] = "";
@@ -193,6 +205,8 @@ esp_err_t camera_http_start(void)
     ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_app.http, &status_uri), TAG, "/status");
     const httpd_uri_t vol_uri = {.uri = "/vol", .method = HTTP_POST, .handler = handle_vol};
     ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_app.http, &buzz_uri), TAG, "/buzz");
+    const httpd_uri_t mic_uri = {.uri = "/mic", .method = HTTP_POST, .handler = handle_mic};
     ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_app.http, &vol_uri), TAG, "/vol");
+    ESP_RETURN_ON_ERROR(httpd_register_uri_handler(s_app.http, &mic_uri), TAG, "/mic");
     return ESP_OK;
 }
