@@ -12,19 +12,43 @@ scheduling, Telegram, QR decode and the RTSP snapshot. Speech (STT, LLM, TTS) ru
 Older adults who live alone are easy to lose track of: missed medication, a fall, or a quiet morning can go unnoticed
 for hours. CareBuddy gives them a friendly voice they can talk to and gives their family a way to be told early.
 
-## How it works
+## Architecture
 
 ```
-Mosaico (mic, speaker, camera, IMU, battery)
-   |  WebRTC audio (Agora)            |  HTTP events and snapshots
-   v                                  v
-Agora Conversational AI agent    Brain server (FastAPI, laptop)
-   (STT + LLM + TTS)  <-- REST --   scheduling, flows, QR decode, Telegram, RTSP snapshot
+                        ┌──────────────────────────────┐
+                        │ Agora Conversational AI      │
+                        │ (CareMate: STT + LLM + TTS)  │
+                        └──────▲───────────────▲───────┘
+         WebRTC audio (WHIP)    │               │  REST: join / speak / update / history / leave
+ ┌───────────────────────┐      │               │      ┌──────────────────────────────────────┐
+ │ ESP-Mosaico (device)  │──────┘               └──────│ Brain server (FastAPI, laptop)       │
+ │ mic + speaker (ES8311)│                             │ scheduler thread, 1 s tick           │
+ │ camera, IMU, battery  │── POST /event, /session ───▶│ flows: watchdog, meds, morning,      │
+ │ display (image)       │◀── GET /jpg, POST /buzz,    │        charge                        │
+ │ HTTP: /jpg /buzz      │        /vol, /mic ──────────│ state.json (survives restarts)       │
+ │       /vol /mic       │                             │ dashboard (React) at /               │
+ └───────────────────────┘                             └───────┬───────────────┬──────────────┘
+                                                               │               │
+                                                       Telegram Bot API   ffmpeg → RTSP camera
 ```
 
-- The device boots, asks the server to start a voice session, and joins an Agora channel over WebRTC (WHIP, Opus).
-- The server joins the Agora agent to the same channel with a CareBuddy prompt, and uses the Agora REST API to make it speak, update its context and read what the user said.
-- The device reports motion and battery to the server. The server runs the care flows and sends Telegram alerts with photos.
+**Device (ESP-IDF)**
+- **Boot:** it marks itself healthy to Iris and draws the image. It then starts the codecs, joins Wi-Fi, and asks the server `POST /session/start`.
+- **Voice:** the server returns the channel, uid and agent uid. The device signs its own Agora token with the App Certificate and joins by WHIP, with Opus at 16 kHz mono.
+- **Sensors:** the IMU is read every 100 ms and a motion event is posted every 5 s. The battery gauge is posted every minute.
+- **Local HTTP:** `/jpg` (camera snapshot), `/buzz`, `/vol` and `/mic`.
+
+**Server (Python)**
+- **Session:** `agora.py` joins the Agora agent with our prompt, then makes it speak, updates its context, and reads back what the user said.
+- **Flows:** one scheduler thread runs four flows:
+  - **Watchdog:** no motion, then "Are you okay?", then an alert after the wait.
+  - **Meds:** reminders, then QR scan polling every 2 s.
+  - **Morning:** alarm, check-up and forgotten-device nag.
+  - **Charge:** low-battery and bedtime reminders.
+- **Alerts:** one `alert()` helper sends the Telegram message with an RTSP frame and a device-camera frame.
+- **Input:** what the user said comes from Agora's conversation history. There are no LLM tool calls, only keyword and time parsing, and an echo filter drops the agent's own words.
+
+**Agora:** one Studio agent does all speech work. Its prompt, greeting and turn-taking are overridden at every join.
 
 ## Tech stack
 
