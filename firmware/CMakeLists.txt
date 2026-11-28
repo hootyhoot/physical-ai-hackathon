@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
 
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+set(MOSAICO_UTILS_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../esp-mosaico-vibe/submodule/esp-mosaico-utils")
+set(MOSAICO_BSP_ROOT "${MOSAICO_UTILS_ROOT}/../esp-mosaico-bsp")
+if(NOT SDKCONFIG_DEFAULTS)
+    set(SDKCONFIG_DEFAULTS "sdkconfig.mosaico.defaults;sdkconfig.mosaico.app.defaults;sdkconfig.mosaico.uart.defaults;sdkconfig.defaults")
+    if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.local")
+        list(APPEND SDKCONFIG_DEFAULTS "sdkconfig.local")
+    endif()
+endif()
+include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/mosaico_idf_project.cmake")
 
 list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../../esp-webrtc-solution/solutions/common")
 

@@ -18,3 +18,6 @@ dependencies:
     path: ../../../esp-webrtc-solution/components/webrtc_utils
   mosaico_module_camera:
     path: ../../../esp-mosaico-vibe/submodule/esp-mosaico-bsp/components/mosaico_module_camera
+  esp_iris:
+    version: "*"
+    override_path: ../../../esp-mosaico-vibe/submodule/esp-mosaico-utils/ESP-Iris/components/esp_iris
