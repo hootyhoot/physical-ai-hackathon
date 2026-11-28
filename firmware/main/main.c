@@ -10,6 +10,9 @@
 #include "esp_console.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
+#include "esp_iris.h"
+#include "iris_ota_support.h"
+#include "nvs_flash.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
@@ -236,6 +239,9 @@ static int network_event_handler(bool connected)
 
 void app_main(void)
 {
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_iris_boot_probe());
+    ESP_ERROR_CHECK(nvs_flash_init());
+    iris_ota_support_start();
     esp_log_level_set("*", ESP_LOG_INFO);
     media_lib_add_default_adapter();
     esp_capture_set_thread_scheduler(capture_scheduler);

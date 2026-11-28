@@ -32,4 +32,6 @@ idf_component_register(
         nvs_flash
         espressif__cjson
         webrtc_utils
+        esp_iris
+        esp_mosaico_app_recovery
 )

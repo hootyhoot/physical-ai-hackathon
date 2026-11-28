@@ -10,9 +10,12 @@ if(NOT SDKCONFIG_DEFAULTS)
 endif()
 include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/mosaico_idf_project.cmake")
 
-list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../../esp-webrtc-solution/solutions/common")
+list(APPEND EXTRA_COMPONENT_DIRS
+    "${CMAKE_CURRENT_LIST_DIR}/../../esp-webrtc-solution/solutions/common"
+    "${MOSAICO_UTILS_ROOT}/mosaico-tools/components/esp_mosaico_app_recovery")
 
-project(carebuddy)
+project(carebuddy VERSION 1.0.1)
+include("${MOSAICO_UTILS_ROOT}/mosaico-tools/cmake/system_update.cmake")
 
 # esp_asrc 1.0.1 has a uint32_t/%d diagnostic promoted to an error by IDF.
 if(TARGET __idf_espressif__esp_asrc)
