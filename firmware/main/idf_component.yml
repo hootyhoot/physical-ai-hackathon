@@ -1,0 +1,22 @@
+dependencies:
+  idf:
+    version: ">=5.4.4"
+  espressif/esp_peer:
+    version: "*"
+    override_path: ../../../esp-webrtc-solution/components/esp_peer
+  tempotian/av_render:
+    version: "*"
+    override_path: ../../../esp-webrtc-solution/components/av_render
+  tempotian/media_lib_utils:
+    version: "*"
+    override_path: ../../../esp-webrtc-solution/components/media_lib_utils
+  esp_webrtc:
+    path: ../../../esp-webrtc-solution/components/esp_webrtc
+    version: "*"
+  webrtc_utils:
+    version: "*"
+    path: ../../../esp-webrtc-solution/components/webrtc_utils
+  esp-mosaico-bsp:
+    path: ../../../esp-mosaico-vibe/submodule/esp-mosaico-bsp/components/esp-mosaico-bsp
+  mosaico_module_camera:
+    path: ../../../esp-mosaico-vibe/submodule/esp-mosaico-bsp/components/mosaico_module_camera

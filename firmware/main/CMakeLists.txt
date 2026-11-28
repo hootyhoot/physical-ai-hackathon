@@ -1,0 +1,35 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "board.c"
+        "media_sys.c"
+        "webrtc.c"
+        "agora_auth.c"
+        "agora_signaling.c"
+        "session_client.c"
+        "events.c"
+        "motion.c"
+        "battery.c"
+        "camera_http.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        av_render
+        common
+        console
+        esp_event
+        esp_app_format
+        esp_http_client
+        esp_http_server
+        esp_netif
+        esp_timer
+        esp_webrtc
+        esp_wifi
+        esp_driver_jpeg
+        espressif__esp_audio_codec
+        espressif__esp_capture
+        espressif__esp_codec_dev
+        mbedtls
+        nvs_flash
+        espressif__cjson
+        webrtc_utils
+)

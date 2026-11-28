@@ -1,0 +1,27 @@
+menu "CareBuddy"
+
+config AGORA_DEMO_APP_ID
+    string "Agora App ID"
+    default ""
+
+config AGORA_DEMO_APP_CERT
+    string "Agora App Certificate"
+    default ""
+
+config AGORA_DEMO_WHIP_BASE_URL
+    string "Agora WHIP endpoint base URL"
+    default "https://ap-webrtc-whip.ap.sd-rtn.com"
+
+config AGORA_DEMO_WIFI_SSID
+    string "Wi-Fi SSID (2.4 GHz)"
+    default ""
+
+config AGORA_DEMO_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+
+config CAREBUDDY_SERVER_URL
+    string "Brain server base URL, no trailing slash (e.g. http://192.168.1.10:8000)"
+    default "http://192.168.1.10:8000"
+
+endmenu
