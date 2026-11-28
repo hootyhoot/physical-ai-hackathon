@@ -16,7 +16,5 @@ dependencies:
   webrtc_utils:
     version: "*"
     path: ../../../esp-webrtc-solution/components/webrtc_utils
-  esp-mosaico-bsp:
-    path: ../../../esp-mosaico-vibe/submodule/esp-mosaico-bsp/components/esp-mosaico-bsp
   mosaico_module_camera:
     path: ../../../esp-mosaico-vibe/submodule/esp-mosaico-bsp/components/mosaico_module_camera
