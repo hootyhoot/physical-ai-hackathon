@@ -65,6 +65,7 @@ def start():
             "remote_rtc_uids": [C.device_uid],
             "enable_string_uid": True,
             "idle_timeout": C.agent_idle_timeout_s,
+            "interruption": {"enable": False, "disabled_config": {"strategy": "ignore"}},
             "llm": {"system_messages": [{"role": "system", "content": system_prompt()}],
                     "greeting_message": "Hello, I am CareBuddy. I am here with you. How are you today?",
                     "greeting_configs": {"mode": "single_first"},
