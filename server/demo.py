@@ -4,7 +4,7 @@ from dataclasses import asdict
 
 import httpx
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import agora
 import device
@@ -17,6 +17,7 @@ router = APIRouter()
 _FAST = {"ok_wait_s": 15, "check_interval_s": 20, "alarm_no_motion_alert_s": 25, "carry_nag_s": 12,
          "carry_alert_s": 35, "checkup_settle_s": 6, "med_window_s": 90, "med_nag_s": 20,
          "alarm_ring_interval_s": 12, "alert_cooldown_s": 5}
+_ORIG_SLOTS = list(C.med_slots)
 _SLOW = {k: getattr(C, k) for k in _FAST}
 
 
@@ -99,6 +100,8 @@ def _bedcharge():
 
 def _reset():
     now = time.time()
+    C.med_slots[:] = [x for x in C.med_slots if x in _ORIG_SLOTS]
+    S.meds_started = []
     S.morning = "idle"
     S.watch_state = "idle"
     S.meds_pending = ""
@@ -139,7 +142,10 @@ def say(text: str):
 @router.post("/demo/vol")
 def vol(v: int):
     base = ("http://" + S.device_ip) if S.device_ip else E.DEVICE_URL.rstrip("/")
-    httpx.post(base + "/vol?v=" + str(v), timeout=5)
+    try:
+        httpx.post(base + "/vol?v=" + str(v), timeout=5)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "device unreachable: " + type(e).__name__}, status_code=200)
     return {"ok": True}
 
 
@@ -209,7 +215,7 @@ pre{margin:0;white-space:pre-wrap;font-size:13px}img{max-width:100%;border-radiu
 <h2>Alarm</h2><div class=row><input id=al type=time><button onclick="alarm()">Set alarm</button></div>
 """ + groups + """<script>
 const msg=t=>{document.getElementById('msg').textContent=t};
-async function post(u){const r=await fetch(u,{method:'POST'});msg(r.ok?'done':'error '+r.status)}
+async function post(u){const r=await fetch(u,{method:'POST'});const j=await r.json().catch(()=>({}));msg(r.ok&&j.ok!==false?'done':(j.error||'error '+r.status))}
 function act(k){post('/demo/do/'+k)}
 function say(){post('/demo/say?text='+encodeURIComponent(document.getElementById('tx').value))}
 function vol(){post('/demo/vol?v='+document.getElementById('vo').value)}

@@ -74,8 +74,6 @@ def _load():
     s.watch_state = "idle"
     s.watch_last_check_ts = now
     s.meds_last_scan_ts = 0.0
-    s.agent_id = ""
-    s.channel = ""
     s.alarm_waiting = False
     return s
 

@@ -25,9 +25,15 @@ def system_prompt():
     if S.pending_question:
         pending = "What you most recently said to the user without being asked: " + S.pending_question + " "
     return (
-        "You are CareBuddy, a warm, patient voice companion for an elderly person. "
+        "You are CareBuddy, a warm, patient voice companion for an elderly person living at home. "
         "Speak in one or two short, simple sentences. Never give medical advice or diagnoses; "
         "if the user feels very unwell, say you will let their family know. "
+        "Stay on topic: how they feel, their medication, their wake-up alarm, and friendly company. "
+        "Politely decline unrelated requests such as news, coding or trivia. "
+        "Never speak unless the user speaks to you or you are told exactly what to say. "
+        "Never invent reminders, medication times or alarms; only use the facts below. "
+        "You cannot set alarms or reminders yourself, so never offer to. "
+        "If the user says they took their medication, thank them warmly. "
         "Medication status today: " + meds + ". "
         "Wake-up alarm: " + (S.alarm_time or "not set") + ". "
         + pending +
@@ -61,7 +67,9 @@ def start():
             "idle_timeout": C.agent_idle_timeout_s,
             "llm": {"system_messages": [{"role": "system", "content": system_prompt()}],
                     "greeting_message": "Hello, I am CareBuddy. I am here with you. How are you today?",
+                    "greeting_configs": {"mode": "single_first"},
                     "failure_message": "Sorry, I did not catch that. Could you say it again?"},
+            "parameters": {"silence_config": {"timeout_ms": 0}},
         },
     }
     r = httpx.post(_BASE + "/join", json=body, auth=_AUTH, timeout=20)
