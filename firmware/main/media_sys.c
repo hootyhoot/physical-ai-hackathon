@@ -1,4 +1,5 @@
 #include "media_sys.h"
+#include "sensors.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -17,11 +18,20 @@
 #define AUDIO_RENDER_FIFO_SIZE (16 * 1024)
 #define AUDIO_PLAYOUT_THRESHOLD_MS 100
 #define MIC_GAIN_DB 32.0f
-#define SPEAKER_VOLUME 60
+#define SPEAKER_VOLUME 100
 
 static esp_capture_handle_t capture;
 static esp_capture_audio_src_if_t *audio_source;
 static av_render_handle_t player;
+
+static esp_codec_dev_handle_t s_play;
+
+void media_sys_set_volume(int vol)
+{
+    if (s_play) {
+        esp_codec_dev_set_out_vol(s_play, vol);
+    }
+}
 
 int media_sys_buildup(void)
 {
@@ -34,6 +44,7 @@ int media_sys_buildup(void)
         ESP_LOGE(TAG, "Failed to initialize ES8311 codec devices");
         return -1;
     }
+    s_play = playback_handle;
     esp_codec_dev_set_in_gain(record_handle, MIC_GAIN_DB);
     esp_codec_dev_set_out_vol(playback_handle, SPEAKER_VOLUME);
 

@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, Response
 
 import agora
 import device
-from config import C
+from config import C, E
 from flows import alert, set_pending
 from state import S
 
@@ -136,6 +136,13 @@ def say(text: str):
     return {"ok": True}
 
 
+@router.post("/demo/vol")
+def vol(v: int):
+    base = ("http://" + S.device_ip) if S.device_ip else E.DEVICE_URL.rstrip("/")
+    httpx.post(base + "/vol?v=" + str(v), timeout=5)
+    return {"ok": True}
+
+
 @router.post("/demo/alarm")
 def alarm(time_: str):
     S.alarm_time = time_
@@ -198,12 +205,14 @@ pre{margin:0;white-space:pre-wrap;font-size:13px}img{max-width:100%;border-radiu
 </style></head><body><h1>CareBuddy demo</h1><div id=msg></div>
 <h2>Device status</h2><div class=card><pre id=st>…</pre><img id=im></div>
 <h2>Speak</h2><div class=row><input id=tx placeholder="Make the agent say…"><button onclick="say()">Say</button></div>
+<h2>Volume</h2><div class=row><input id=vo type=range min=0 max=100 value=100 style="flex:1" onchange="vol()"><button onclick="vol()">Set</button></div>
 <h2>Alarm</h2><div class=row><input id=al type=time><button onclick="alarm()">Set alarm</button></div>
 """ + groups + """<script>
 const msg=t=>{document.getElementById('msg').textContent=t};
 async function post(u){const r=await fetch(u,{method:'POST'});msg(r.ok?'done':'error '+r.status)}
 function act(k){post('/demo/do/'+k)}
 function say(){post('/demo/say?text='+encodeURIComponent(document.getElementById('tx').value))}
+function vol(){post('/demo/vol?v='+document.getElementById('vo').value)}
 function alarm(){post('/demo/alarm?time_='+document.getElementById('al').value)}
 async function tick(){try{const s=await (await fetch('/demo/status')).json();document.getElementById('st').textContent=JSON.stringify(s,null,1)}catch(e){}
 document.getElementById('im').src='/demo/jpg?'+Date.now()}
