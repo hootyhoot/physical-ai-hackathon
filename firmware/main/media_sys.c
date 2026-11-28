@@ -17,14 +17,22 @@
 #define TAG "MOSAICO_MEDIA"
 #define AUDIO_RENDER_FIFO_SIZE (16 * 1024)
 #define AUDIO_PLAYOUT_THRESHOLD_MS 100
-#define MIC_GAIN_DB 32.0f
-#define SPEAKER_VOLUME 100
+#define MIC_GAIN_DB 12.0f
+#define SPEAKER_VOLUME 60
 
 static esp_capture_handle_t capture;
 static esp_capture_audio_src_if_t *audio_source;
 static av_render_handle_t player;
 
 static esp_codec_dev_handle_t s_play;
+static esp_codec_dev_handle_t s_rec;
+
+void media_sys_set_mic_gain(float db)
+{
+    if (s_rec) {
+        esp_codec_dev_set_in_gain(s_rec, db);
+    }
+}
 
 void media_sys_set_volume(int vol)
 {
@@ -45,6 +53,7 @@ int media_sys_buildup(void)
         return -1;
     }
     s_play = playback_handle;
+    s_rec = record_handle;
     esp_codec_dev_set_in_gain(record_handle, MIC_GAIN_DB);
     esp_codec_dev_set_out_vol(playback_handle, SPEAKER_VOLUME);
 

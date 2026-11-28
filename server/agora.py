@@ -1,3 +1,4 @@
+import re
 import time
 import uuid
 
@@ -25,9 +26,15 @@ def system_prompt():
     if S.pending_question:
         pending = "What you most recently said to the user without being asked: " + S.pending_question + " "
     return (
-        "You are CareBuddy, a warm, patient voice companion for an elderly person. "
+        "You are CareBuddy, a warm, patient voice companion for an elderly person living at home. "
         "Speak in one or two short, simple sentences. Never give medical advice or diagnoses; "
         "if the user feels very unwell, say you will let their family know. "
+        "Stay on topic: how they feel, their medication, their wake-up alarm, and friendly company. "
+        "Politely decline unrelated requests such as news, coding or trivia. "
+        "Never speak unless the user speaks to you or you are told exactly what to say. "
+        "Never invent reminders, medication times or alarms; only use the facts below. "
+        "You cannot set alarms or reminders yourself, so never offer to. "
+        "If the user says they took their medication, thank them warmly. "
         "Medication status today: " + meds + ". "
         "Wake-up alarm: " + (S.alarm_time or "not set") + ". "
         + pending +
@@ -59,9 +66,15 @@ def start():
             "remote_rtc_uids": [C.device_uid],
             "enable_string_uid": True,
             "idle_timeout": C.agent_idle_timeout_s,
+            "interruption": {"enable": False, "disabled_config": {"strategy": "ignore"}},
+            "turn_detection": {"config": {"speech_threshold": 0.85, "start_of_speech": {"mode": "vad", "vad_config": {
+                "interrupt_duration_ms": 500, "speaking_interrupt_duration_ms": 900, "prefix_padding_ms": 500}},
+                "end_of_speech": {"mode": "vad", "vad_config": {"silence_duration_ms": 400}}}},
             "llm": {"system_messages": [{"role": "system", "content": system_prompt()}],
                     "greeting_message": "Hello, I am CareBuddy. I am here with you. How are you today?",
+                    "greeting_configs": {"mode": "single_first"},
                     "failure_message": "Sorry, I did not catch that. Could you say it again?"},
+            "parameters": {"silence_config": {"timeout_ms": 0}},
         },
     }
     r = httpx.post(_BASE + "/join", json=body, auth=_AUTH, timeout=20)
@@ -115,5 +128,22 @@ def history_len():
     return len(history())
 
 
+def _words(t):
+    return set(re.findall(r"[a-z']+", t.lower()))
+
+
 def user_texts_since(n):
-    return [m.get("content", "") for m in history()[n:] if m.get("role") == "user" and m.get("content")]
+    hist = history()
+    out = []
+    recent = [_words(m.get("content", "")) for m in hist[:n] if m.get("role") == "assistant"][-4:]
+    for m in hist[n:]:
+        text = m.get("content", "")
+        if m.get("role") == "assistant":
+            recent.append(_words(text))
+            recent = recent[-4:]
+        elif m.get("role") == "user" and text:
+            w = _words(text)
+            if w and any(len(w & a) / len(w) >= 0.6 for a in recent):
+                continue
+            out.append(text)
+    return out

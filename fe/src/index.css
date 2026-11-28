@@ -143,14 +143,16 @@ meter::-moz-meter-bar { background: var(--primary); border-radius: 9px; }
 .details[open] summary svg { rotate: 180deg; }
 .details .status-list { margin: 0 0 12px; }
 
-.controls, .operator-tools { margin-top: 35px; }
+.controls, .tool-panel { margin-top: 35px; }
 .utilities { margin-top: 22px; }
-.operator-tools { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
-.operator-tools > summary { min-height: 58px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; list-style: none; font-weight: 700; }
-.operator-tools > summary::-webkit-details-marker { display: none; }
-.operator-tools > summary span { display: flex; align-items: center; gap: 9px; }
-.operator-tools > summary svg { width: 18px; height: 18px; color: var(--primary); }
-.operator-tools[open] > summary > svg { rotate: 180deg; }
+.tool-panel + .tool-panel { margin-top: 12px; }
+.tool-panel { border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.tool-panel > summary { min-height: 58px; padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; list-style: none; font-weight: 700; }
+.tool-panel > summary::-webkit-details-marker { display: none; }
+.tool-panel > summary span { display: flex; align-items: center; gap: 9px; }
+.tool-panel > summary svg { width: 18px; height: 18px; color: var(--primary); }
+.tool-panel[open] > summary > svg { rotate: 180deg; }
+.medication-qr { max-width: 100%; height: auto; }
 .operator-content { border-top: 1px solid var(--line); padding: 18px 16px; }
 .section-heading { margin-bottom: 14px; }
 .section-heading h2 { font-size: 1.55rem; font-weight: 700; letter-spacing: -.045em; }

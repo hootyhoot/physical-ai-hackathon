@@ -5,7 +5,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 
 import agora
 import device
@@ -19,6 +19,7 @@ FRONTEND_DIST = Path(__file__).resolve().parent.parent / "fe" / "dist"
 _FAST = {"ok_wait_s": 15, "check_interval_s": 20, "alarm_no_motion_alert_s": 25, "carry_nag_s": 12,
          "carry_alert_s": 35, "checkup_settle_s": 6, "med_window_s": 90, "med_nag_s": 20,
          "alarm_ring_interval_s": 12, "alert_cooldown_s": 5}
+_ORIG_SLOTS = list(C.med_slots)
 _SLOW = {k: getattr(C, k) for k in _FAST}
 
 
@@ -101,6 +102,8 @@ def _bedcharge():
 
 def _reset():
     now = time.time()
+    C.med_slots[:] = [x for x in C.med_slots if x in _ORIG_SLOTS]
+    S.meds_started = []
     S.morning = "idle"
     S.watch_state = "idle"
     S.meds_pending = ""
@@ -141,7 +144,20 @@ def say(text: str):
 @router.post("/demo/vol")
 def vol(v: int):
     base = ("http://" + S.device_ip) if S.device_ip else E.DEVICE_URL.rstrip("/")
-    httpx.post(base + "/vol?v=" + str(v), timeout=5)
+    try:
+        httpx.post(base + "/vol?v=" + str(v), timeout=5)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "device unreachable: " + type(e).__name__}, status_code=200)
+    return {"ok": True}
+
+
+@router.post("/demo/mic")
+def mic(db: int):
+    base = ("http://" + S.device_ip) if S.device_ip else E.DEVICE_URL.rstrip("/")
+    try:
+        httpx.post(base + "/mic?db=" + str(db), timeout=5)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": "device unreachable: " + type(e).__name__}, status_code=200)
     return {"ok": True}
 
 

@@ -9,6 +9,7 @@ import "@fontsource-variable/dm-sans"
 import "@fontsource-variable/space-grotesk"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import medicationQr from "./medication-qr.png"
 import "./index.css"
 
 const scenarios = [
@@ -74,6 +75,30 @@ function actionPath(name) {
   return "/demo/do/" + name
 }
 
+function AudioLevel({ id, label, initial, max, unit, disabled, onSet }) {
+  const [level, setLevel] = useState(initial)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    const input = inputRef.current
+    const apply = () => input.form.requestSubmit()
+    input.addEventListener("change", apply)
+    return () => input.removeEventListener("change", apply)
+  }, [])
+
+  return (
+    <form className="volume-form" onSubmit={event => {
+      event.preventDefault()
+      onSet(inputRef.current.value)
+    }}>
+      <label htmlFor={id}>{label}</label>
+      <input ref={inputRef} id={id} type="range" min="0" max={max} value={level} onChange={event => setLevel(event.target.value)} />
+      <output htmlFor={id}>{level}{unit}</output>
+      <Button variant="outline" type="submit" disabled={disabled} aria-label={"Set " + label.toLowerCase()}>Set</Button>
+    </form>
+  )
+}
+
 function App() {
   const { data: status, state: connection } = usePolling("/demo/status", readStatus)
   const { data: frame, state: camera } = usePolling("/demo/jpg", readCamera)
@@ -81,16 +106,7 @@ function App() {
   const requestInFlight = useRef(false)
   const [feedback, setFeedback] = useState(null)
   const [speech, setSpeech] = useState("")
-  const [volume, setVolume] = useState("100")
   const [alarm, setAlarm] = useState("")
-  const volumeInput = useRef(null)
-
-  useEffect(() => {
-    const input = volumeInput.current
-    const apply = () => input.form.requestSubmit()
-    input.addEventListener("change", apply)
-    return () => input.removeEventListener("change", apply)
-  }, [])
 
   async function send(path, label, success) {
     if (requestInFlight.current) return
@@ -100,6 +116,8 @@ function App() {
     try {
       const response = await fetch(path, { method: "POST", signal: AbortSignal.timeout(30000) })
       if (!response.ok) throw new Error("HTTP " + response.status)
+      const result = await response.json().catch(() => null)
+      if (result?.ok === false) throw new Error(result.error || "Request rejected")
       setFeedback({ text: success ?? label + " request sent.", kind: "success" })
     } catch (error) {
       const detail = error.name === "TimeoutError"
@@ -198,6 +216,8 @@ function App() {
                 {actionButton("session", "Start session", Play, "default")}
                 {actionButton("stop", "Stop session", Square)}
               </div>
+              <AudioLevel id="mic" label="Mic gain" initial="12" max="36" unit=" dB" disabled={busy}
+                onSet={db => send("/demo/mic?" + new URLSearchParams({ db }), "Set mic gain", "Mic gain request sent.")} />
             </div>
             <div className="control-cell speaker-cell">
               <form onSubmit={event => {
@@ -210,15 +230,8 @@ function App() {
                   <Button disabled={busy || !speech.trim()} type="submit"><Send aria-hidden="true" />Speak</Button>
                 </div>
               </form>
-              <form className="volume-form" onSubmit={event => {
-                event.preventDefault()
-                send("/demo/vol?" + new URLSearchParams({ v: volumeInput.current.value }), "Set volume", "Volume request sent.")
-              }}>
-                <label htmlFor="volume">Volume</label>
-                <input ref={volumeInput} id="volume" type="range" min="0" max="100" value={volume} onChange={event => setVolume(event.target.value)} />
-                <output htmlFor="volume">{volume}%</output>
-                <Button variant="outline" type="submit" disabled={busy} aria-label="Set volume">Set</Button>
-              </form>
+              <AudioLevel id="volume" label="Volume" initial="100" max="100" unit="%" disabled={busy}
+                onSet={v => send("/demo/vol?" + new URLSearchParams({ v }), "Set volume", "Volume request sent.")} />
             </div>
             <form className="control-cell alarm-cell" onSubmit={event => {
               event.preventDefault()
@@ -233,7 +246,15 @@ function App() {
           </div>
         </section>
 
-        <details className="operator-tools">
+        <details className="tool-panel">
+          <summary><span><QrCode aria-hidden="true" />Medication QR</span><ChevronDown aria-hidden="true" /></summary>
+          <div className="operator-content">
+            <p>Show this code to the device camera to confirm medication.</p>
+            <img className="medication-qr" src={medicationQr} width="300" height="300" alt="Medication confirmation QR code for MED-CABINET" />
+          </div>
+        </details>
+
+        <details className="tool-panel">
           <summary><span><Settings2 aria-hidden="true" />Operator tools</span><ChevronDown aria-hidden="true" /></summary>
           <div className="operator-content">
             <section aria-labelledby="scenarios-title">

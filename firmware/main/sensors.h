@@ -9,3 +9,4 @@ void motion_start(void);
 void battery_start(void);
 esp_err_t camera_http_start(void);
 void media_sys_set_volume(int vol);
+void media_sys_set_mic_gain(float db);
