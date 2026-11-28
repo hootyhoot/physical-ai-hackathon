@@ -50,14 +50,6 @@ for hours. CareBuddy gives them a friendly voice they can talk to and gives thei
 
 **Agora:** one Studio agent does all speech work. Its prompt, greeting and turn-taking are overridden at every join.
 
-## Tech stack
-
-- **Hardware:** ESP-Mosaico (ESP32-S31), ES8311 codec, camera board, BMI270 IMU, BQ27220 battery gauge, CO5300 display.
-- **Firmware:** ESP-IDF, Espressif WebRTC solution (Agora WHIP), Mosaico BSP and ESP-Iris.
-- **Voice:** Agora Conversational AI (speech-to-text, LLM and text-to-speech on Agora).
-- **Server:** Python, FastAPI, OpenCV (QR decode), ffmpeg (RTSP snapshot), Telegram Bot API.
-- **Dashboard:** React and Vite, served by the server at `/`.
-
 ## Features
 
 1. **Medication reminders** — the device speaks at set times (`server/config.yaml` `med_slots`).
@@ -68,6 +60,14 @@ for hours. CareBuddy gives them a friendly voice they can talk to and gives thei
 6. **Forgot the device** — voice nag if it sits still after the alarm, then an alert.
 7. **Charge reminder** — voice reminder when the battery is low or at bedtime.
 8. **QR medication confirm** — show a `MED...` QR code to the built-in camera to mark meds as taken; the user can ask by voice what they have taken.
+
+## Tech stack
+
+- **Hardware:** ESP-Mosaico (ESP32-S31), ES8311 codec, camera board, BMI270 IMU, BQ27220 battery gauge, CO5300 display.
+- **Firmware:** ESP-IDF, Espressif WebRTC solution (Agora WHIP), Mosaico BSP and ESP-Iris.
+- **Voice:** Agora Conversational AI (speech-to-text, LLM and text-to-speech on Agora).
+- **Server:** Python, FastAPI, OpenCV (QR decode), ffmpeg (RTSP snapshot), Telegram Bot API.
+- **Dashboard:** React and Vite, served by the server at `/`.
 
 ## Run it
 
