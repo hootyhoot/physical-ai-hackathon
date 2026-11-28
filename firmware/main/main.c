@@ -242,6 +242,7 @@ void app_main(void)
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_iris_boot_probe());
     ESP_ERROR_CHECK(nvs_flash_init());
     iris_ota_support_start();
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_iris_mark_healthy());
     esp_log_level_set("*", ESP_LOG_INFO);
     media_lib_add_default_adapter();
     esp_capture_set_thread_scheduler(capture_scheduler);
