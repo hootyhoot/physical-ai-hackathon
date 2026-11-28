@@ -211,9 +211,13 @@ pre{margin:0;white-space:pre-wrap;font-size:13px}img{max-width:100%;border-radiu
 </style></head><body><h1>CareBuddy demo</h1><div id=msg></div>
 <h2>Device status</h2><div class=card><pre id=st>…</pre><img id=im></div>
 <h2>Speak</h2><div class=row><input id=tx placeholder="Make the agent say…"><button onclick="say()">Say</button></div>
+<h2>Medication QR</h2><div class=card style="text-align:center"><div id=qr style="display:inline-block;background:#fff;padding:16px;border-radius:8px"></div>
+<div style="color:var(--mu);font-size:13px;margin-top:8px">Show this to the device camera to confirm medication ("MED-CABINET")</div></div>
 <h2>Volume</h2><div class=row><input id=vo type=range min=0 max=100 value=100 style="flex:1" onchange="vol()"><button onclick="vol()">Set</button></div>
 <h2>Alarm</h2><div class=row><input id=al type=time><button onclick="alarm()">Set alarm</button></div>
-""" + groups + """<script>
+""" + groups + """<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+new QRCode(document.getElementById('qr'),{text:'MED-CABINET',width:300,height:300,correctLevel:QRCode.CorrectLevel.M});
 const msg=t=>{document.getElementById('msg').textContent=t};
 async function post(u){const r=await fetch(u,{method:'POST'});const j=await r.json().catch(()=>({}));msg(r.ok&&j.ok!==false?'done':(j.error||'error '+r.status))}
 function act(k){post('/demo/do/'+k)}
