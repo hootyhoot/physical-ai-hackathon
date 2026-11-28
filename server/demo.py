@@ -1,10 +1,11 @@
 import datetime
 import time
 from dataclasses import asdict
+from pathlib import Path
 
 import httpx
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 
 import agora
 import device
@@ -13,6 +14,7 @@ from flows import alert, set_pending
 from state import S
 
 router = APIRouter()
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "fe" / "dist"
 
 _FAST = {"ok_wait_s": 15, "check_interval_s": 20, "alarm_no_motion_alert_s": 25, "carry_nag_s": 12,
          "carry_alert_s": 35, "checkup_settle_s": 6, "med_window_s": 90, "med_nag_s": 20,
@@ -170,56 +172,11 @@ def jpg():
         return Response(status_code=204)
 
 
-_BTN = [
-    ("Session", [("session", "Start voice session"), ("stop", "Stop session")]),
-    ("Triggers", [("meds", "Medication reminder now"), ("qr", "Simulate QR scan"),
-                  ("nomove", "No movement → Are you okay?"), ("motion", "Simulate movement"),
-                  ("askalarm", "Ask wake-up time"), ("ring", "Ring alarm now"),
-                  ("carry", "Forgot device nag"), ("lowbat", "Low battery"),
-                  ("bedcharge", "Bedtime charge check")]),
-    ("Other", [("alert", "Send test alert"), ("buzz", "Buzz device"), ("reset", "Reset state"),
-               ("fast_on", "Fast timers ON"), ("fast_off", "Fast timers OFF")]),
-]
-
-
-def _page():
-    groups = ""
-    for title, items in _BTN:
-        groups += "<h2>" + title + "</h2><div class=g>"
-        for k, label in items:
-            groups += "<button onclick=\"act('" + k + "')\">" + label + "</button>"
-        groups += "</div>"
-    return """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>CareBuddy Demo</title><style>
-:root{--bg:#f6f7f9;--fg:#1a1d21;--card:#fff;--ac:#2563eb;--mu:#6b7280}
-@media(prefers-color-scheme:dark){:root{--bg:#111418;--fg:#e8eaed;--card:#1b1f25;--ac:#60a5fa;--mu:#9aa0a6}}
-body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px system-ui,sans-serif;max-width:900px;margin:auto}
-h1{font-size:20px}h2{font-size:13px;text-transform:uppercase;color:var(--mu);margin:18px 0 8px}
-.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
-button{padding:12px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-size:15px;cursor:pointer}
-button:active{opacity:.7}.card{background:var(--card);border-radius:12px;padding:12px;margin-top:8px}
-input{padding:10px;border-radius:8px;border:1px solid var(--mu);background:var(--card);color:var(--fg);font-size:15px}
-.row{display:flex;gap:8px;flex-wrap:wrap}.row input{flex:1;min-width:140px}
-pre{margin:0;white-space:pre-wrap;font-size:13px}img{max-width:100%;border-radius:10px;margin-top:8px}
-#msg{color:var(--mu);font-size:13px;height:18px}
-</style></head><body><h1>CareBuddy demo</h1><div id=msg></div>
-<h2>Device status</h2><div class=card><pre id=st>…</pre><img id=im></div>
-<h2>Speak</h2><div class=row><input id=tx placeholder="Make the agent say…"><button onclick="say()">Say</button></div>
-<h2>Volume</h2><div class=row><input id=vo type=range min=0 max=100 value=100 style="flex:1" onchange="vol()"><button onclick="vol()">Set</button></div>
-<h2>Alarm</h2><div class=row><input id=al type=time><button onclick="alarm()">Set alarm</button></div>
-""" + groups + """<script>
-const msg=t=>{document.getElementById('msg').textContent=t};
-async function post(u){const r=await fetch(u,{method:'POST'});msg(r.ok?'done':'error '+r.status)}
-function act(k){post('/demo/do/'+k)}
-function say(){post('/demo/say?text='+encodeURIComponent(document.getElementById('tx').value))}
-function vol(){post('/demo/vol?v='+document.getElementById('vo').value)}
-function alarm(){post('/demo/alarm?time_='+document.getElementById('al').value)}
-async function tick(){try{const s=await (await fetch('/demo/status')).json();document.getElementById('st').textContent=JSON.stringify(s,null,1)}catch(e){}
-document.getElementById('im').src='/demo/jpg?'+Date.now()}
-tick();setInterval(tick,3000);
-</script></body></html>"""
-
-
-@router.get("/demo", response_class=HTMLResponse)
+@router.get("/", response_class=FileResponse)
+@router.get("/demo", response_class=FileResponse, include_in_schema=False)
 def page():
-    return _page()
+    index = FRONTEND_DIST / "index.html"
+    if not index.is_file():
+        return PlainTextResponse("Build CareBuddy from fe/ with npm ci and npm run build.",
+                                 status_code=503)
+    return FileResponse(index, media_type="text/html")

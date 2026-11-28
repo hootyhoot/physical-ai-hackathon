@@ -2,15 +2,21 @@ import time
 from dataclasses import asdict
 
 from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
 
 import agora
 from config import C, E
-from demo import router as demo_router
+from demo import FRONTEND_DIST, router as demo_router
 from flows import alert, scheduler
 from state import S
 
 app = FastAPI()
 app.include_router(demo_router)
+app.mount(
+    "/demo-assets",
+    StaticFiles(directory=FRONTEND_DIST / "demo-assets", check_dir=False),
+    name="demo-assets",
+)
 
 
 @app.on_event("startup")
