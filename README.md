@@ -12,6 +12,17 @@ scheduling, Telegram, QR decode and the RTSP snapshot. Speech (STT, LLM, TTS) ru
 Older adults who live alone are easy to lose track of: missed medication, a fall, or a quiet morning can go unnoticed
 for hours. CareBuddy gives them a friendly voice they can talk to and gives their family a way to be told early.
 
+## Features
+
+1. **Medication reminders** — the device speaks at set times (`server/config.yaml` `med_slots`).
+2. **No-movement watchdog** — every 5 minutes with no device movement it asks "Are you okay?", waits 60 s, then alerts the family on Telegram with an RTSP photo and a device-camera photo.
+3. **Morning check-up** — after the alarm it asks how the user feels and sends the answer to the family chat.
+4. **Voice alarm** — the user sets the wake-up time by voice. If the device is not moved within 5 minutes of ringing, the family is alerted.
+5. **Snapshots on demand** — one RTSP frame plus the built-in camera, taken only when an alert fires.
+6. **Forgot the device** — voice nag if it sits still after the alarm, then an alert.
+7. **Charge reminder** — voice reminder when the battery is low or at bedtime.
+8. **QR medication confirm** — show a `MED...` QR code to the built-in camera to mark meds as taken; the user can ask by voice what they have taken.
+
 ## Architecture
 
 ```
@@ -49,17 +60,6 @@ for hours. CareBuddy gives them a friendly voice they can talk to and gives thei
 - **Input:** what the user said comes from Agora's conversation history. There are no LLM tool calls, only keyword and time parsing, and an echo filter drops the agent's own words.
 
 **Agora:** one Studio agent does all speech work. Its prompt, greeting and turn-taking are overridden at every join.
-
-## Features
-
-1. **Medication reminders** — the device speaks at set times (`server/config.yaml` `med_slots`).
-2. **No-movement watchdog** — every 5 minutes with no device movement it asks "Are you okay?", waits 60 s, then alerts the family on Telegram with an RTSP photo and a device-camera photo.
-3. **Morning check-up** — after the alarm it asks how the user feels and sends the answer to the family chat.
-4. **Voice alarm** — the user sets the wake-up time by voice. If the device is not moved within 5 minutes of ringing, the family is alerted.
-5. **Snapshots on demand** — one RTSP frame plus the built-in camera, taken only when an alert fires.
-6. **Forgot the device** — voice nag if it sits still after the alarm, then an alert.
-7. **Charge reminder** — voice reminder when the battery is low or at bedtime.
-8. **QR medication confirm** — show a `MED...` QR code to the built-in camera to mark meds as taken; the user can ask by voice what they have taken.
 
 ## Tech stack
 
