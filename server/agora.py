@@ -1,0 +1,117 @@
+import time
+import uuid
+
+import httpx
+from agora_token_builder import RtcTokenBuilder
+
+from config import C, E
+from state import S
+
+_BASE = "https://api.agora.io/api/conversational-ai-agent/v2/projects/" + E.AGORA_APP_ID
+_AUTH = (E.AGORA_CUSTOMER_KEY, E.AGORA_CUSTOMER_SECRET)
+
+
+def _agent_token(channel):
+    expire = int(time.time()) + 86400
+    return RtcTokenBuilder.buildTokenWithAccount(
+        E.AGORA_APP_ID, E.AGORA_APP_CERT, channel, C.agent_uid, 1, expire)
+
+
+def system_prompt():
+    meds = "; ".join(
+        s + ": " + ("taken at " + S.meds_taken[s] if s in S.meds_taken else "NOT taken yet")
+        for s in C.med_slots)
+    pending = ""
+    if S.pending_question:
+        pending = "What you most recently said to the user without being asked: " + S.pending_question + " "
+    return (
+        "You are CareBuddy, a warm, patient voice companion for an elderly person. "
+        "Speak in one or two short, simple sentences. Never give medical advice or diagnoses; "
+        "if the user feels very unwell, say you will let their family know. "
+        "Medication status today: " + meds + ". "
+        "Wake-up alarm: " + (S.alarm_time or "not set") + ". "
+        + pending +
+        "If asked whether they took their medication, answer from the medication status above."
+    )
+
+
+def leave():
+    if not S.agent_id:
+        return
+    try:
+        httpx.post(_BASE + "/agents/" + S.agent_id + "/leave", auth=_AUTH, timeout=15)
+    except Exception as e:
+        print("agora leave failed:", e)
+    S.agent_id = ""
+    S.channel = ""
+
+
+def start():
+    leave()
+    channel = "carebuddy-" + uuid.uuid4().hex[:8]
+    body = {
+        "name": "carebuddy-" + uuid.uuid4().hex[:8],
+        "pipeline_id": E.AGORA_PIPELINE_ID,
+        "properties": {
+            "channel": channel,
+            "token": _agent_token(channel),
+            "agent_rtc_uid": C.agent_uid,
+            "remote_rtc_uids": [C.device_uid],
+            "enable_string_uid": True,
+            "idle_timeout": C.agent_idle_timeout_s,
+            "llm": {"system_messages": [{"role": "system", "content": system_prompt()}]},
+        },
+    }
+    r = httpx.post(_BASE + "/join", json=body, auth=_AUTH, timeout=20)
+    if r.status_code != 200:
+        print("agora join failed:", r.status_code, r.text)
+        raise RuntimeError("agora join failed")
+    S.agent_id = r.json()["agent_id"]
+    S.channel = channel
+
+
+def speak(text):
+    if not S.agent_id:
+        print("speak skipped: no active device session")
+        return
+    payload = {"text": text.encode("utf-8")[:500].decode("utf-8", "ignore"), "priority": "INTERRUPT"}
+    try:
+        r = httpx.post(_BASE + "/agents/" + S.agent_id + "/speak",
+                       json=payload, auth=_AUTH, timeout=15)
+        if r.status_code != 200:
+            print("agora speak failed:", r.status_code, r.text)
+    except Exception as e:
+        print("agora speak error:", e)
+
+
+def update_prompt():
+    if not S.agent_id:
+        return
+    body = {"properties": {"llm": {"system_messages": [{"role": "system", "content": system_prompt()}]}}}
+    try:
+        r = httpx.post(_BASE + "/agents/" + S.agent_id + "/update", json=body, auth=_AUTH, timeout=15)
+        if r.status_code != 200:
+            print("agora update failed:", r.status_code, r.text)
+    except Exception as e:
+        print("agora update error:", e)
+
+
+def history():
+    if not S.agent_id:
+        return []
+    try:
+        r = httpx.get(_BASE + "/agents/" + S.agent_id + "/history", auth=_AUTH, timeout=15)
+        if r.status_code == 200:
+            return r.json().get("contents") or []
+        print("agora history failed:", r.status_code, r.text)
+    except Exception as e:
+        print("agora history error:", e)
+    return []
+
+
+def history_len():
+    return len(history())
+
+
+def user_texts_since(n):
+    return [m.get("content", "") for m in history()[n:] if m.get("role") == "user" and m.get("content")]
